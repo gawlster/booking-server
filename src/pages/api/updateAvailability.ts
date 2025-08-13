@@ -1,10 +1,14 @@
+import { getAvailabilityForWeek } from "@/availability/getAvailability";
 import { saveAvailability } from "@/availability/saveAvailability";
 import { Availability } from "@/availability/types";
 import { isDateString } from "@/date/date";
+import { handleCors } from "@/lib/cors";
 import { NextApiRequest, NextApiResponse } from "next";
 
 // TODO: Needs to be protected for the admin user only
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+    const shouldReturn = await handleCors(req, res);
+    if (shouldReturn) return;
     if (req.method !== "POST") {
         res.setHeader("Allow", ["POST"]);
         return res.status(405).json({ message: "Method Not Allowed" });
@@ -16,12 +20,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // Do checks to make sure availability isn't overlapping with any bookings and make sure all the slots are valid
 
-    await saveAvailability(req.body);
+    const prevData = await getAvailabilityForWeek(req.body.mondayDateString);
+    await saveAvailability({
+        ...req.body,
+        bookingIds: prevData?.bookingIds || []
+    });
 
     return res.status(200).json({ message: "Availability updated successfully" });
 }
 
-function validateRequestBody(body: any): body is Availability {
+function validateRequestBody(body: any): body is Omit<Availability, "bookingIds"> {
     return (
         body &&
         typeof body.mondayDateString === "string" &&
